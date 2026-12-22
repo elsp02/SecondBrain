@@ -1,0 +1,88 @@
+import { createHash } from 'node:crypto';
+
+export const MAX_CONTENT_LENGTH = 20000;
+
+export function hashToken(token) {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+/** Extrahiert den Notiztext aus JSON ({content} oder {text}) oder Plain-Text-Body. */
+export function extractContent(body) {
+  if (body == null) return '';
+  if (typeof body === 'string') {
+    const s = body.trim();
+    if (s.startsWith('{')) {
+      try { return extractContent(JSON.parse(s)); } catch { /* als Text behandeln */ }
+    }
+    return s;
+  }
+  if (Buffer.isBuffer(body)) return extractContent(body.toString('utf8'));
+  if (typeof body === 'object') {
+    const v = body.content ?? body.text ?? '';
+    return typeof v === 'string' ? v.trim() : String(v).trim();
+  }
+  return '';
+}
+
+/**
+ * Erzeugt den Request-Handler. `db` ist ein Supabase-Client mit Service-Role-Key.
+ * Antwort: JSON {ok, message, id?} oder mit ?format=text nur die Nachricht als Text
+ * (praktisch für „Text sprechen“ im Kurzbefehl).
+ */
+export function createCaptureHandler(db) {
+  return async function handler(req, res) {
+    const asText = (req.query?.format ?? '') === 'text';
+    const reply = (status, payload) => {
+      res.status(status);
+      if (asText) {
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        return res.send(payload.message);
+      }
+      return res.json(payload);
+    };
+
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return reply(405, { ok: false, message: 'Nur POST ist erlaubt.' });
+    }
+    if (!db) return reply(500, { ok: false, message: 'Server ist nicht konfiguriert.' });
+
+    const match = /^Bearer\s+(\S+)\s*$/i.exec(req.headers?.authorization ?? '');
+    if (!match) return reply(401, { ok: false, message: 'Nicht autorisiert.' });
+
+    const { data: token, error: tokenError } = await db
+      .from('api_tokens')
+      .select('id, user_id')
+      .eq('token_hash', hashToken(match[1]))
+      .maybeSingle();
+    if (tokenError) {
+      console.error('token lookup failed', tokenError);
+      return reply(500, { ok: false, message: 'Serverfehler. Bitte später erneut versuchen.' });
+    }
+    if (!token) return reply(401, { ok: false, message: 'Nicht autorisiert.' });
+
+    const content = extractContent(req.body);
+    if (!content) return reply(400, { ok: false, message: 'Die Notiz ist leer.' });
+    if (content.length > MAX_CONTENT_LENGTH) {
+      return reply(413, { ok: false, message: 'Die Notiz ist zu lang.' });
+    }
+
+    const { data: note, error: insertError } = await db
+      .from('notes')
+      .insert({ user_id: token.user_id, content, source: 'siri' })
+      .select('id')
+      .single();
+    if (insertError) {
+      console.error('note insert failed', insertError);
+      return reply(500, { ok: false, message: 'Die Notiz konnte nicht gespeichert werden.' });
+    }
+
+    const { error: touchError } = await db
+      .from('api_tokens')
+      .update({ last_used_at: new Date().toISOString() })
+      .eq('id', token.id);
+    if (touchError) console.warn('last_used_at update failed', touchError);
+
+    return reply(201, { ok: true, id: note.id, message: 'Notiz gespeichert.' });
+  };
+}
