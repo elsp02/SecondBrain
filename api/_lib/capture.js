@@ -16,7 +16,7 @@ export function extractToken(header) {
     .trim()
     .replace(/^bearer\b[\s:]*/i, '')
     .replace(/^["'„“”]+|["'„“”]+$/g, '')
-    .replace(/\s+/g, '');
+    .replace(/[\s\u200B-\u200D\uFEFF]+/g, '');
   return token || null;
 }
 
@@ -73,7 +73,11 @@ export function createCaptureHandler(db) {
       console.error('token lookup failed', tokenError);
       return reply(500, { ok: false, message: 'Serverfehler. Bitte später erneut versuchen.' });
     }
-    if (!token) return reply(401, { ok: false, message: 'Nicht autorisiert: Token unbekannt.' });
+    if (!token) {
+      // Echo nur dessen, was der Client selbst gesendet hat – hilft bei der Einrichtung des Kurzbefehls.
+      const hint = `${rawToken.length} Zeichen, beginnt mit ${rawToken.slice(0, 8)}, endet mit ${rawToken.slice(-3)}`;
+      return reply(401, { ok: false, message: `Nicht autorisiert: Token unbekannt (${hint}).` });
+    }
 
     const content = extractContent(req.body);
     if (!content) return reply(400, { ok: false, message: 'Die Notiz ist leer.' });
