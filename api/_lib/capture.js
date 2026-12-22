@@ -62,7 +62,7 @@ export function createCaptureHandler(db) {
     if (!db) return reply(500, { ok: false, message: 'Server ist nicht konfiguriert.' });
 
     const rawToken = extractToken(req.headers?.authorization);
-    if (!rawToken) return reply(401, { ok: false, message: 'Nicht autorisiert.' });
+    if (!rawToken) return reply(401, { ok: false, message: 'Nicht autorisiert: kein Token gesendet.' });
 
     const { data: token, error: tokenError } = await db
       .from('api_tokens')
@@ -73,7 +73,7 @@ export function createCaptureHandler(db) {
       console.error('token lookup failed', tokenError);
       return reply(500, { ok: false, message: 'Serverfehler. Bitte später erneut versuchen.' });
     }
-    if (!token) return reply(401, { ok: false, message: 'Nicht autorisiert.' });
+    if (!token) return reply(401, { ok: false, message: 'Nicht autorisiert: Token unbekannt.' });
 
     const content = extractContent(req.body);
     if (!content) return reply(400, { ok: false, message: 'Die Notiz ist leer.' });
