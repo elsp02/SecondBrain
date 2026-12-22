@@ -92,7 +92,8 @@ test('Browser-Hash (WebCrypto) == Server-Hash', async () => {
 });
 
 test('extractToken toleriert Formatfehler', () => {
-  for (const h of [`Bearer ${TOKEN}`, `bearer  ${TOKEN} `, TOKEN, `Bearer: ${TOKEN}`, `Bearer „${TOKEN}“`, `"${TOKEN}"`, `Bearer ${TOKEN}\n`]) {
+  for (const h of [`Bearer ${TOKEN}`, `bearer  ${TOKEN} `, TOKEN, `Bearer: ${TOKEN}`, `Bearer „${TOKEN}“`, `"${TOKEN}"`, `Bearer ${TOKEN}\n`,
+    `Bearer${TOKEN}`, `Baerer ${TOKEN}`, `Baerer${TOKEN}`, `Bearer\u00A0${TOKEN}`, `Bearer \u200B${TOKEN}`]) {
     assert.equal(extractToken(h), TOKEN, h);
   }
   assert.equal(extractToken(''), null);

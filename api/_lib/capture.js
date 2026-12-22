@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 export const MAX_CONTENT_LENGTH = 20000;
+export const TOKEN_PREFIX = 'sbt_';
 
 export function hashToken(token) {
   return createHash('sha256').update(token, 'utf8').digest('hex');
@@ -8,15 +9,19 @@ export function hashToken(token) {
 
 /**
  * Liest den Token aus dem Authorization-Header. Tolerant gegenüber Eingabefehlern
- * im Kurzbefehl: „Bearer“ optional, Anführungszeichen und Leerraum werden entfernt.
+ * im Kurzbefehl: „Bearer“ optional (auch ohne Leerzeichen oder vertippt),
+ * Anführungszeichen und Leerraum werden entfernt.
  */
 export function extractToken(header) {
   if (typeof header !== 'string') return null;
-  const token = header
-    .trim()
-    .replace(/^bearer\b[\s:]*/i, '')
-    .replace(/^["'„“”]+|["'„“”]+$/g, '')
-    .replace(/[\s\u200B-\u200D\uFEFF]+/g, '');
+  let token = header
+    .replace(/[\s\u200B-\u200D\uFEFF]+/g, '')
+    .replace(/^["'„“”]+|["'„“”]+$/g, '');
+  // Unsere Tokens beginnen immer mit „sbt_“: alles davor (Bearer, Tippfehler) ignorieren.
+  const start = token.indexOf(TOKEN_PREFIX);
+  if (start > 0) token = token.slice(start);
+  else if (start < 0) token = token.replace(/^bearer:?/i, '');
+  token = token.replace(/["'„“”]+$/g, '');
   return token || null;
 }
 
