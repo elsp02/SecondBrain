@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCaptureHandler, hashToken, extractContent } from '../api/_lib/capture.js';
+import { createCaptureHandler, hashToken, extractContent, extractToken } from '../api/_lib/capture.js';
 
 const TOKEN = 'sbt_testtoken123';
 
@@ -57,7 +57,7 @@ test('201 und Notiz im Posteingang bei gültigem Token', async () => {
 test('401 ohne oder mit falschem Token', async () => {
   assert.equal((await call(fakeDb(), { auth: null })).statusCode, 401);
   assert.equal((await call(fakeDb(), { auth: 'Bearer falsch' })).statusCode, 401);
-  assert.equal((await call(fakeDb(), { auth: TOKEN })).statusCode, 401);
+  assert.equal((await call(fakeDb(), { auth: TOKEN })).statusCode, 201); // ohne „Bearer“ toleriert
 });
 
 test('400 bei leerem Inhalt, 413 bei zu langem', async () => {
@@ -89,4 +89,13 @@ test('Browser-Hash (WebCrypto) == Server-Hash', async () => {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(TOKEN));
   const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
   assert.equal(hex, hashToken(TOKEN));
+});
+
+test('extractToken toleriert Formatfehler', () => {
+  for (const h of [`Bearer ${TOKEN}`, `bearer  ${TOKEN} `, TOKEN, `Bearer: ${TOKEN}`, `Bearer „${TOKEN}“`, `"${TOKEN}"`, `Bearer ${TOKEN}\n`]) {
+    assert.equal(extractToken(h), TOKEN, h);
+  }
+  assert.equal(extractToken(''), null);
+  assert.equal(extractToken('Bearer '), null);
+  assert.equal(extractToken(undefined), null);
 });

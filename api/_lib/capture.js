@@ -6,6 +6,20 @@ export function hashToken(token) {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
+/**
+ * Liest den Token aus dem Authorization-Header. Tolerant gegenüber Eingabefehlern
+ * im Kurzbefehl: „Bearer“ optional, Anführungszeichen und Leerraum werden entfernt.
+ */
+export function extractToken(header) {
+  if (typeof header !== 'string') return null;
+  const token = header
+    .trim()
+    .replace(/^bearer\b[\s:]*/i, '')
+    .replace(/^["'„“”]+|["'„“”]+$/g, '')
+    .replace(/\s+/g, '');
+  return token || null;
+}
+
 /** Extrahiert den Notiztext aus JSON ({content} oder {text}) oder Plain-Text-Body. */
 export function extractContent(body) {
   if (body == null) return '';
@@ -47,13 +61,13 @@ export function createCaptureHandler(db) {
     }
     if (!db) return reply(500, { ok: false, message: 'Server ist nicht konfiguriert.' });
 
-    const match = /^Bearer\s+(\S+)\s*$/i.exec(req.headers?.authorization ?? '');
-    if (!match) return reply(401, { ok: false, message: 'Nicht autorisiert.' });
+    const rawToken = extractToken(req.headers?.authorization);
+    if (!rawToken) return reply(401, { ok: false, message: 'Nicht autorisiert.' });
 
     const { data: token, error: tokenError } = await db
       .from('api_tokens')
       .select('id, user_id')
-      .eq('token_hash', hashToken(match[1]))
+      .eq('token_hash', hashToken(rawToken))
       .maybeSingle();
     if (tokenError) {
       console.error('token lookup failed', tokenError);
